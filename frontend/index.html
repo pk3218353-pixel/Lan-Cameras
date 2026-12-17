@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LAN Lens — Local Network Device Explorer</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="9"></circle>
+            <circle cx="12" cy="12" r="4"></circle>
+            <line x1="12" y1="3" x2="12" y2="8"></line>
+            <line x1="12" y1="16" x2="12" y2="21"></line>
+            <line x1="3" y1="12" x2="8" y2="12"></line>
+            <line x1="16" y1="12" x2="21" y2="12"></line>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">
+            LAN Lens
+            <span class="ws-pill" id="wsStatus" title="WebSocket live updates">Connecting…</span>
+          </div>
+          <div class="brand-subtitle">Local Network Discovery &amp; Modular Device Hub</div>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" aria-label="Main views">
+        <button id="navDevicesBtn" class="nav-tab active">📡 LAN Devices</button>
+        <button id="navWallBtn" class="nav-tab">🎬 Camera Wall <span id="navWallCount" class="cat-count">0</span></button>
+      </nav>
+
+      <div class="scan-controls" id="lanScanControls">
+        <div class="control-group">
+          <label for="ifaceSelect" class="sr-only">Subnet</label>
+          <select id="ifaceSelect" class="select-input" title="Target subnet"></select>
+        </div>
+        <label class="checkbox-pill" title="Scan service ports & HTTP/ONVIF banners">
+          <input type="checkbox" id="deepScanToggle" checked />
+          <span>Deep Fingerprint</span>
+        </label>
+        <button id="scanBtn" class="btn btn-primary">
+          <span class="btn-spinner hidden" id="scanSpinner"></span>
+          <span id="scanBtnLabel">Scan Network</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Live Scan Progress Banner -->
+    <section class="progress-banner hidden" id="progressBanner">
+      <div class="progress-meta">
+        <span id="progressPhase">Initializing scan…</span>
+        <span id="progressPct" class="mono">0%</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+      </div>
+    </section>
+
+    <div id="devicesScreen">
+    <!-- KPI Summary Row -->
+    <section class="kpi-grid" id="kpiGrid">
+      <div class="kpi-card">
+        <div class="kpi-label">Total Discovered</div>
+        <div class="kpi-value" id="kpiTotal">0</div>
+        <div class="kpi-sub" id="kpiSubnet">No scan yet</div>
+      </div>
+      <div class="kpi-card kpi-online">
+        <div class="kpi-label">Online Now</div>
+        <div class="kpi-value" id="kpiOnline">0</div>
+        <div class="kpi-sub" id="kpiOfflineSub">0 offline</div>
+      </div>
+      <div class="kpi-card kpi-cameras">
+        <div class="kpi-label">Cameras &amp; DVRs</div>
+        <div class="kpi-value" id="kpiCameras">0</div>
+        <div class="kpi-sub">RTSP / ONVIF / NVR</div>
+      </div>
+      <div class="kpi-card kpi-infra">
+        <div class="kpi-label">Network Infra</div>
+        <div class="kpi-value" id="kpiInfra">0</div>
+        <div class="kpi-sub">Routers &amp; Extenders</div>
+      </div>
+      <div class="kpi-card kpi-media">
+        <div class="kpi-label">Endpoints &amp; Media</div>
+        <div class="kpi-value" id="kpiEndpoints">0</div>
+        <div class="kpi-sub">PCs, Mobiles, STBs, TVs</div>
+      </div>
+    </section>
+
+    <!-- Filter & Toolbar -->
+    <section class="toolbar">
+      <div class="category-pills" id="categoryPills"></div>
+
+      <div class="toolbar-right">
+        <div class="search-box">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input
+            type="search"
+            id="searchInput"
+            placeholder="Search IP, MAC, vendor, hostname, port…"
+          />
+        </div>
+        <label class="checkbox-pill">
+          <input type="checkbox" id="onlineOnlyToggle" />
+          <span>Online only</span>
+        </label>
+        <div class="view-toggle" role="group" aria-label="View mode">
+          <button id="viewTableBtn" class="view-btn active" title="Table view">Table</button>
+          <button id="viewGridBtn" class="view-btn" title="Card grid view">Cards</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Device List / Grid -->
+    <main class="content-area">
+      <div id="emptyState" class="empty-state hidden">
+        <div class="empty-icon">📡</div>
+        <h2>No LAN devices discovered yet</h2>
+        <p>
+          Click <strong>Scan Network</strong> above to sweep your subnet using ICMP, TCP wake probes,
+          ARP cache, UPnP/SSDP, mDNS, and ONVIF WS-Discovery.
+        </p>
+        <button id="emptyScanBtn" class="btn btn-primary">Start First LAN Scan</button>
+      </div>
+
+      <!-- Table View -->
+      <div id="tableWrapper" class="table-wrapper hidden">
+        <table class="device-table">
+          <thead>
+            <tr>
+              <th>Device</th>
+              <th>Type</th>
+              <th>IP &amp; Latency</th>
+              <th>MAC &amp; Vendor</th>
+              <th>Hostname / Model</th>
+              <th>Open Ports &amp; Protocols</th>
+              <th>Sources</th>
+            </tr>
+          </thead>
+          <tbody id="deviceTableBody"></tbody>
+        </table>
+      </div>
+
+      <!-- Card Grid View -->
+      <div id="cardGrid" class="card-grid hidden"></div>
+    </main>
+    </div>
+
+    <!-- Unified Camera Wall Screen (DVR + Wi-Fi Cameras on One Screen) -->
+    <section id="cameraWallScreen" class="wall-screen hidden" aria-label="Unified Camera Wall">
+      <div class="wall-toolbar">
+        <div class="wall-title-group">
+          <h2>Unified Camera Wall</h2>
+          <span class="sub-line">Merge DVR channels, Tapo/Ezykam Wi-Fi cameras, and RTSP feeds on one screen</span>
+        </div>
+        <div class="dvr-modal-controls">
+          <div class="view-toggle" role="group" aria-label="Wall grid layout">
+            <button class="view-btn active" data-wall-grid="auto">Auto</button>
+            <button class="view-btn" data-wall-grid="1x1">1×1</button>
+            <button class="view-btn" data-wall-grid="2x2">2×2</button>
+            <button class="view-btn" data-wall-grid="3x2">3×2</button>
+            <button class="view-btn" data-wall-grid="3x3">3×3</button>
+            <button class="view-btn" data-wall-grid="4x4">4×4</button>
+          </div>
+          <select id="wallQualitySelect" class="select-input" title="Stream quality">
+            <option value="auto">Auto (Sub Grid / Main 1×1)</option>
+            <option value="sub">Sub Stream (Fast Grid)</option>
+            <option value="main">Main Stream (HD)</option>
+          </select>
+          <select id="wallFitSelect" class="select-input" title="Video aspect fit">
+            <option value="contain">Fit (No Crop)</option>
+            <option value="cover">Fill Tile</option>
+            <option value="fill">Stretch</option>
+          </select>
+          <button id="wallAddSourcesBtn" class="btn btn-primary">+ Add / Manage Cameras</button>
+          <button id="wallFullscreenBtn" class="btn" title="Fullscreen Wall (F)">⛶ Fullscreen</button>
+          <button id="wallToggleStreamBtn" class="btn">▶ Start Wall</button>
+        </div>
+      </div>
+
+      <div id="wallEmptyState" class="empty-state hidden" style="margin-top:16px;">
+        <div class="empty-icon">🎬</div>
+        <h2>Your Merged Camera Wall is Empty</h2>
+        <p>
+          Combine channels from your <strong>CP Plus DVR</strong> with your <strong>Tapo / Ezykam Wi-Fi cameras</strong>
+          into a single multi-view screen.
+        </p>
+        <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+          <button id="wallAutoPopulateBtn" class="btn btn-primary">⚡ Auto-Add LAN Cameras &amp; Active DVR Channels</button>
+          <button id="wallEmptyPickerBtn" class="btn">+ Choose Cameras Manually</button>
+        </div>
+      </div>
+
+      <div id="wallGrid" class="dvr-grid grid-2x2 wall-grid-host"></div>
+    </section>
+  </div>
+
+  <!-- Device Inspector Slide-over Drawer -->
+  <div id="drawerBackdrop" class="drawer-backdrop hidden"></div>
+  <aside id="deviceDrawer" class="drawer hidden" aria-label="Device Details">
+    <div class="drawer-header">
+      <div class="drawer-title-block">
+        <div class="drawer-icon" id="drawerIcon"></div>
+        <div>
+          <h2 id="drawerTitle">Device</h2>
+          <div class="drawer-sub mono" id="drawerSub">—</div>
+        </div>
+      </div>
+      <div class="drawer-header-actions">
+        <button id="drawerStarBtn" class="icon-btn" title="Pin / Star device">☆</button>
+        <button id="drawerCloseBtn" class="icon-btn" title="Close">✕</button>
+      </div>
+    </div>
+
+    <div class="drawer-tabs">
+      <button class="tab-btn active" data-tab="overview">Overview</button>
+      <button class="tab-btn" data-tab="network">Ports &amp; Discovery</button>
+      <button class="tab-btn" data-tab="features">Device Features</button>
+      <button class="tab-btn" data-tab="edit">Edit &amp; Notes</button>
+    </div>
+
+    <div class="drawer-body" id="drawerBody"></div>
+  </aside>
+
+  <!-- DVR Multi-Channel Live View Modal -->
+  <div id="dvrModalBackdrop" class="modal-backdrop hidden"></div>
+  <section id="dvrModal" class="dvr-modal hidden" aria-label="DVR Multi-Channel Live View">
+    <div class="dvr-modal-header">
+      <div>
+        <h2 id="dvrModalTitle">DVR Live View</h2>
+        <div id="dvrModalSub" class="drawer-sub mono">—</div>
+      </div>
+      <div class="dvr-modal-controls">
+        <div class="view-toggle" role="group" aria-label="Grid layout">
+          <button class="view-btn active" data-dvr-grid="auto" title="Auto-fit active channels">Auto</button>
+          <button class="view-btn" data-dvr-grid="1x1">1×1</button>
+          <button class="view-btn" data-dvr-grid="2x2">2×2</button>
+          <button class="view-btn" data-dvr-grid="3x2">3×2</button>
+          <button class="view-btn" data-dvr-grid="3x3">3×3</button>
+          <button class="view-btn" data-dvr-grid="4x4">4×4</button>
+        </div>
+        <select id="dvrQualitySelect" class="select-input" title="Stream quality">
+          <option value="auto">Auto (Sub Grid / Main 1×1)</option>
+          <option value="sub">Sub Stream (Fast Grid)</option>
+          <option value="main">Main Stream (HD)</option>
+        </select>
+        <select id="dvrFitSelect" class="select-input" title="Video aspect fit">
+          <option value="contain">Fit (No Crop)</option>
+          <option value="cover">Fill Tile</option>
+          <option value="fill">Stretch</option>
+        </select>
+        <button id="dvrFullscreenBtn" class="btn" title="Browser Fullscreen (F)">⛶ Fullscreen</button>
+        <button id="dvrToggleSetupBtn" class="btn">DVR Setup &amp; Auth</button>
+        <button id="dvrToggleStreamBtn" class="btn btn-primary">▶ Start Live Grid</button>
+        <button id="dvrCloseBtn" class="icon-btn" title="Close DVR View (Esc)">✕</button>
+      </div>
+    </div>
+
+    <div id="dvrSetupPanel" class="dvr-setup-panel hidden"></div>
+    <div id="dvrChannelStrip" class="dvr-channel-strip"></div>
+    <div id="dvrGrid" class="dvr-grid grid-2x2"></div>
+  </section>
+
+  <!-- Wi-Fi / IP Camera Setup & Live Preview Modal -->
+  <div id="camModalBackdrop" class="modal-backdrop hidden"></div>
+  <section id="camModal" class="cam-modal hidden" aria-label="Wi-Fi Camera Setup">
+    <div class="dvr-modal-header">
+      <div>
+        <h2 id="camModalTitle">Wi-Fi Camera Setup</h2>
+        <div id="camModalSub" class="drawer-sub mono">—</div>
+      </div>
+      <div class="dvr-modal-controls">
+        <button id="camAddToWallBtn" class="btn btn-primary">+ Add to Camera Wall</button>
+        <button id="camCloseBtn" class="icon-btn" title="Close">✕</button>
+      </div>
+    </div>
+    <div id="camModalBody" class="cam-modal-body"></div>
+  </section>
+
+  <!-- Wall Source Picker Modal -->
+  <div id="wallPickerBackdrop" class="modal-backdrop hidden"></div>
+  <section id="wallPickerModal" class="cam-modal hidden" aria-label="Add Cameras to Wall">
+    <div class="dvr-modal-header">
+      <div>
+        <h2>Select Cameras for Unified Wall</h2>
+        <div class="drawer-sub">Mix any DVR channels, Wi-Fi cameras, or custom RTSP streams</div>
+      </div>
+      <button id="wallPickerCloseBtn" class="icon-btn" title="Close">✕</button>
+    </div>
+    <div id="wallPickerBody" class="cam-modal-body"></div>
+  </section>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/static/app.js" type="module"></script>
+</body>
+</html>
